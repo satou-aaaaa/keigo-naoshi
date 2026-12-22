@@ -45,6 +45,7 @@
     gos: "「ご〜される」は、本来、尊敬語の適切な形ではないとされている（指針 p.26）。",
     kur: "「下さる」は、{u}が自分にくれるときの尊敬語。自分が{u}にあげるときは使わない。",
     sag: "「差し上げる」は、自分が{u}にあげるときの謙譲語Ⅰ。{u}がくれるときは使わない。",
+    ren: "「{x}」は、謙譲語Ⅰに「てくださる」をつなぐ形で、{u}の行為には不適切（指針 p.31〜32）。",
     gor: "「御覧になる」は、{u}が見るときの尊敬語。自分が見せるときは使わない。",
   };
 
@@ -94,6 +95,12 @@
   def("k2other", 2, "son", (R) => { const u = pick(R, ["お客様", "先生", "社長"]), q = R() < 0.5; return q ? { who: `${u}にたずねる`, pre: `（${u}に）どちらから`, word: "来ましたか", post: "？", ok: "いらっしゃいましたか", ng: [["参りましたか", "k2o"], ["伺いましたか", "k1o"], ["来ましたか", "pl"]], u, rule: "「参る」は自分側の行為だけ。相手には いらっしゃる（指針 p.19）" }
     : { who: `${u}のことをほかの人に話す`, pre: `${u}は${pick(R, WHEN)}、海外へ`, word: "行きます", post: "。", ok: "いらっしゃいます", ng: [["参ります", "k2o"], ["伺います", "k1o"], ["行きます", "pl"]], u, rule: "「参る」は自分側の行為だけ。相手には いらっしゃる（指針 p.19）" }; });
   def("famson", 2, "k2", (R) => { const u = pick(R, UP), f = pick(R, FAM); return { who: `${u}に、身内の${f}のことを話す`, pre: `${f}が「よろしく」と`, word: "言っていました", post: "。", ok: "申しておりました", ng: [["おっしゃっていました", "sf"], ["言われていました", "sf"]], u, f, rule: "身内の行為は立てない。丁重に言うなら 申す・おる（謙譲語Ⅱ）" }; });
+  // 2026-12-24 から上級に足した3種類（上級が前の日と同じ種類 62% だったため。指針 p.25 御存じ・p.27 存じ上げる・p.31〜32 敬語連結）
+  const OBJ = ["その件", "このお話", "この規則", "来週の予定"];
+  def("gozonji", 2, "son", (R) => { const u = pick(R, UP); return { who: `${u}にたずねる`, pre: `（${u}に）${pick(R, OBJ)}を`, word: "知っていますか", post: "？", ok: "御存じですか", ng: [["存じ上げていますか", "k1o"], ["存じていますか", "k2o"], ["知っていますか", "pl"]], u, rule: "相手が知っている → 御存じだ（尊敬語。指針 p.25）" }; });
+  def("zonji", 2, "k1", (R) => { const u = pick(R, UP); return { who: `自分が${u}のことを`, pre: `${u}のことは、前から`, word: "知っています", post: "。", ok: "存じ上げております", ng: [["御存じです", "so"], ["お知りになっています", "so"], ["知っています", "pl"]], u, rule: "人を知っている → 存じ上げる（謙譲語Ⅰ。指針 p.27）" }; });
+  def("renketsu", 2, "son", (R) => { const u = pick(R, UP), a = R() < 0.5; return a ? { who: `${u}の行為`, pre: `${u}が${pick(R, WHEN)}、会場まで私たちを`, word: "案内しました", post: "。", ok: "御案内くださいました", ng: [["御案内してくださいました", "ren"], ["御案内いたしました", "k2o"], ["案内しました", "pl"]], u, rule: "「御案内してくださる」でなく 御案内くださる（指針 p.32）" }
+    : { who: `${u}の行為`, pre: `${u}が${pick(R, WHEN)}、私の家に`, word: "来ました", post: "。", ok: "いらっしゃいました", ng: [["伺ってくださいました", "ren"], ["伺いました", "k1o"], ["来ました", "pl"]], u, rule: "相手の行為に「伺ってくださる」は使わない。いらっしゃる（指針 p.31〜32）" }; });
   const KIND_IDS = Object.keys(K);
 
   function seedOf(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -113,23 +120,32 @@
     const key = [m[2], q.pre, q.word, q.post, choices.map((c) => c.t).join("/")].join("|");
     return { tag, lv: +m[1], kind: m[2], type: k.type, typeName: ty.name, who: q.who, pre: q.pre, word: q.word, post: q.post, ok: q.ok, choices, ans: choices.findIndex((c) => c.ok), rule: q.rule, p: ty.p, key };
   }
+  // part:hardPick:begin（shared-workflows の template/parts/data/hardPick.js の写し。ここでは直さない）
+  function hardPick(date, pool, extra, n) { const ord = (a) => a.slice().sort((x, y) => seedOf("hard-order:" + x) - seedOf("hard-order:" + y)), p = ord(pool), e = ord(extra || []); while (p.length < 2 * n && e.length) p.push(e.shift()); const s = (Math.floor(Date.parse(date) / 864e5) * n) % p.length; return Array.from({ length: Math.min(n, p.length) }, (_, i) => p[(s + i) % p.length]); }
+  // part:hardPick:end
+  // 2026-12-24 から上級の種類は前の日と重ならないよう回して選ぶ（上級が前の日と同じ種類 62%）。過去の日の問題は変えない：
+  // 足した3種類（HARD_NEW）はこの日から。それより前の日は、足す前と同じ種類・同じ選び方（QA が 2026-11-07〜12-23 の並びを見る）
+  const HARD_FROM = "2026-12-24", HARD_NEW = ["gozonji", "zonji", "renketsu"];
+  const kindsOn = (lv, date) => KIND_IDS.filter((id) => K[id].lv === lv && (date >= HARD_FROM || !HARD_NEW.includes(id)));
+  const hardWin = (date) => hardPick(date, kindsOn(2, date), kindsOn(1, date), 3);
   const kindsOf = (lv) => KIND_IDS.filter((id) => K[id].lv === lv);
   const pickN = (R, arr, n) => shuffle(R, arr).slice(0, n);
   // 今日の5問（やさしい2・ふつう2・むずかしい1）。種類は重ねない。やさしいは尊敬語と謙譲語Ⅰを1つずつ
   function dailyTags(date) {
     const R = rng(seedOf("day:" + date));
     const e0 = pickN(R, kindsOf(0).filter((id) => K[id].type === "son"), 1), e1 = pickN(R, kindsOf(0).filter((id) => K[id].type === "k1"), 1);
-    const n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
+    const n = pickN(R, kindsOf(1), 2), h = pickN(R, date >= HARD_FROM ? kindsOn(2, date).filter((id) => !hardWin(date).includes(id)) : kindsOn(2, date), 1);
     return [...e0, ...e1, ...n, ...h].map((id, i) => `${K[id].lv}:${id}|${date}:d${i}`);
   }
   // 上級の3問（むずかしい3つ・今日のむずかしいと別の種類・ヒントなし）
   function hardTags(date) {
+    if (date >= HARD_FROM) return hardWin(date).map((id, i) => `2:${id}|${date}:h${i}`);
     const R = rng(seedOf("hard:" + date)), day = dailyTags(date)[4].split(/[:|]/)[1];
-    return pickN(R, kindsOf(2).filter((id) => id !== day), 3).map((id, i) => `2:${id}|${date}:h${i}`);
+    return pickN(R, kindsOn(2, date).filter((id) => id !== day), 3).map((id, i) => `2:${id}|${date}:h${i}`);
   }
   // 敬語帳に載せる1つ（種類ごとのきまり）
   const ruleOf = (id) => { const R = rng(seedOf("rule:" + id)); return K[id].f(R).rule; };
 
-  const KEIGO = { LV, SRC, TYPES, WHY, K, KIND_IDS, UP, FAM, seedOf, rng, make, kindsOf, dailyTags, hardTags, ruleOf, pickN, shuffle };
+  const KEIGO = { HARD_FROM, HARD_NEW, kindsOn, hardWin, LV, SRC, TYPES, WHY, K, KIND_IDS, UP, FAM, seedOf, rng, make, kindsOf, dailyTags, hardTags, ruleOf, pickN, shuffle };
   if (typeof module !== "undefined" && module.exports) module.exports = KEIGO; else root.KEIGO = KEIGO;
 })(typeof self !== "undefined" ? self : this);
