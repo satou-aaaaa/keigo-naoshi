@@ -20,8 +20,8 @@ const G = req(path.join(root, "gen.js"));
 
 // ---- 1. 問題の作り方（ブラウザを使わない）----
 // 指針（第2章）の動詞の表：どの言い方がどの種類か。正しい言い方・まちがいの言い方を、この表で別に見直す
-const SON = ["いらっしゃ", "おっしゃ", "なさ", "召し上が", "下さ", "御覧にな", "おいでにな", "お読みにな", "お使いにな", "お答えにな", "御利用にな", "お待ちにな", "お書きにな", "お選びにな", "お持ちにな", "お帰りにな"];
-const K1 = ["伺", "申し上げ", "拝見", "頂", "お目に掛", "拝借", "差し上げ", "お届けし", "お知らせし", "お送りし", "お渡しし"];
+const SON = ["いらっしゃ", "おっしゃ", "なさ", "召し上が", "下さ", "御覧にな", "おいでにな", "お読みにな", "お使いにな", "お答えにな", "御利用にな", "お待ちにな", "お書きにな", "お選びにな", "お持ちにな", "お帰りにな", "御存じ", "御案内くださ"];
+const K1 = ["伺", "申し上げ", "拝見", "頂", "お目に掛", "拝借", "差し上げ", "存じ上げ", "お届けし", "お知らせし", "お送りし", "お渡しし"];
 const K2 = ["参り", "申し", "いたし", "おり"];
 const typeOf = (t) => (K1.some((w) => t.startsWith(w)) ? "k1" : K2.some((w) => t.startsWith(w) && !t.startsWith("申し上げ")) ? "k2" : SON.some((w) => t.startsWith(w)) || /なさい|(られ|かれ|われ)(ま|て)/.test(t) ? "son" : "x");
 {
@@ -81,7 +81,33 @@ const typeOf = (t) => (K1.some((w) => t.startsWith(w)) ? "k1" : K2.some((w) => t
     if (i < 60) [...dl, ...hl].forEach((t) => cover.add(t.split(/[:|]/)[1]));
   }
   check("今日の5問（やさしい2＝尊敬語と謙譲語Ⅰ・ふつう2・むずかしい1、種類は重ねない）と上級（3問、今日のむずかしいと別）を3年分作れる", bad.length === 0, bad.slice(0, 5).join(","));
-  check("ふた月のうちに、ほとんどの種類が出る", cover.size >= G.KIND_IDS.length - 3, cover.size + "種類");
+  // 上級が前の日と同じ種類になる偏り（2026-12-22 に 62%）：2026-12-24 から回して選ぶ。過去の日は変えない
+{
+  const kd = (d) => G.hardTags(d).map((t) => t.split(/[:|]/)[1]), day = (n) => new Date(Date.parse("2026-12-24") + n * 864e5).toISOString().slice(0, 10);
+  let ov = 0, n = 0, same = true, dup = 0, tod = 0;
+  const seen = new Set();
+  for (let i = 1; i < 800; i++) {
+    const a = kd(day(i - 1)), b = kd(day(i)); n += 3; ov += b.filter((x) => a.includes(x)).length;
+    b.forEach((x) => seen.add(x)); if (new Set(b).size !== 3) dup++;
+    if (b.includes(G.dailyTags(day(i))[4].split(/[:|]/)[1])) tod++;
+    if (JSON.stringify(G.hardTags(day(i))) !== JSON.stringify(G.hardTags(day(i)))) same = false;
+  }
+  check("上級：2026-12-24 から、前の日の上級と同じ種類が出ない（800日）・同じ日は同じ・今日のむずかしいと別", ov === 0 && same && dup === 0 && tod === 0, `重なり${ov}/${n} 重複${dup} 今日と同じ${tod}`);
+  check("上級に出る種類は6つ以上（1日3種類を重ならずに出すには6種類以上要る）・足した3種類が出る", G.kindsOn(2, "2026-12-24").length >= 6 && G.HARD_NEW.every((id) => seen.has(id) && G.K[id].lv === 2), [...seen].join(","));
+  // 過去の日の問題を変えない：2026-11-07〜12-23 の今日の5問・上級の並びの印（足す前の gen.js で測った値）
+  const old = []; for (let i = 0; i < 47; i++) { const d = new Date(Date.parse("2026-11-07") + i * 864e5).toISOString().slice(0, 10); old.push(d, ...G.dailyTags(d), ...G.hardTags(d)); }
+  check("過去の日（2026-11-07〜12-23）の今日の5問・上級は、種類を足す前と同じ", G.seedOf(old.join(",")) === 3624712861 && old.every((t) => !/gozonji|zonji|renketsu/.test(t)), G.seedOf(old.join(",")));
+  // 足した3種類の中身（指針 p.25・27・31〜32）：正しいのは1つ、不適切とされる形は正しい言い方に出ない、まちがいに理由
+  const nb = [];
+  for (const id of G.HARD_NEW) for (let s = 0; s < 400; s++) {
+    const P = G.make(`2:${id}|nw${s}`);
+    if (id === "gozonji" && P.ok !== "御存じですか") nb.push(id + P.ok);
+    if (id === "zonji" && (P.ok !== "存じ上げております" || P.choices.some((c) => !c.ok && /存じ上げ|存じて|存じま/.test(c.t)))) nb.push(id + P.ok);
+    if (id === "renketsu" && (!/^(御案内くださいました|いらっしゃいました)$/.test(P.ok) || !P.choices.some((c) => c.w === "ren" && /てくださ/.test(c.t)) || /して(くださ|いただ)|伺っ/.test(P.ok))) nb.push(id + P.ok);
+  }
+  check("足した3種類（御存じ・存じ上げる・敬語連結）：正しい言い方は指針のとおり1つだけ。「伺ってくださる」「御案内してくださる」は正しいに出ない", nb.length === 0, nb.slice(0, 4).join(","));
+}
+check("ふた月のうちに、ほとんどの種類が出る", cover.size >= G.KIND_IDS.length - 3, cover.size + "種類");
 }
 
 // ---- 2. ファイルの中身 ----
